@@ -16,19 +16,19 @@ from urllib.parse import quote
 # GITHUB SETTINGS  <-- EDIT THESE LINES (and the file names if different)
 # ---------------------------------------------------------------
 GITHUB_USER = "raobmr"
-GITHUB_REPO = "education_platform"
+GITHUB_REPO = "Edu_Instructor"
 GITHUB_BRANCH = "main"
 # folder inside the repo, e.g. "data". Leave "" if CSVs are in the root
 DATA_FOLDER = ""
 
 # The exact file names of your CSVs in the GitHub repo (case-sensitive!)
 FILE_NAMES = {
-    "teachers": "EduPro_Online_Platform - Teachers.csv",
-    "courses": "EduPro_Online_Platform - Courses.csv",
-    "transactions": "EduPro_Online_Platform - Transactions.csv",
+    "teachers": "EduPro Online Platform - Teachers.csv",
+    "courses": "EduPro Online Platform - Courses.csv",
+    "transactions": "EduPro Online Platform - Transactions.csv",
 }
 
-RAW_URL_TEMPLATE = "https://raw.githubusercontent.com/raobmr/education_platform/main/app_github.py -OutFile app_github.py"
+RAW_URL_TEMPLATE = "https://raw.githubusercontent.com/raobmr/Edu_Instructor/main/app_github.py -OutFile app_github.py"
 
 
 # ---------------------------------------------------------------
@@ -43,7 +43,7 @@ st.title("🎓 EduPro Instructor Performance Dashboard")
 # ---------------------------------------------------------------
 def build_url(file_name):
     """Build the 'raw' GitHub link for one CSV file."""
-    path = quote(file_name)                       # turns spaces etc. into %20
+    path = quote(file_name)                      
     if DATA_FOLDER.strip("/") != "":
         path = DATA_FOLDER.strip("/") + "/" + path
     return RAW_URL_TEMPLATE.format(user=GITHUB_USER, repo=GITHUB_REPO,
