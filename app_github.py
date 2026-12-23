@@ -26,6 +26,7 @@ FILE_NAMES = {
     "teachers": "EduPro Online Platform - Teachers.csv",
     "courses": "EduPro Online Platform - Courses.csv",
     "transactions": "EduPro Online Platform - Transactions.csv",
+    "users": "EduPro Online Platform - Users.csv",
 }
 
 RAW_URL_TEMPLATE = "https://raw.githubusercontent.com/{user}/{repo}/{branch}/{path}"
@@ -42,7 +43,7 @@ st.title("🎓 EduPro Instructor Performance Dashboard")
 # ---------------------------------------------------------------
 def build_url(file_name):
     """Build the 'raw' GitHub link for one CSV file."""
-    path = quote(file_name)                      
+    path = quote(file_name)                       # turns spaces etc. into %20
     if DATA_FOLDER.strip("/") != "":
         path = DATA_FOLDER.strip("/") + "/" + path
     return RAW_URL_TEMPLATE.format(user=GITHUB_USER, repo=GITHUB_REPO,
@@ -56,9 +57,39 @@ def load_data():
     courses = pd.read_csv(build_url(FILE_NAMES["courses"]))
     transactions = pd.read_csv(build_url(FILE_NAMES["transactions"]))
 
-    # Join the three tables: Transactions + Teachers + Courses
+    # Users: load only what we need (no names or emails). Rename Age/Gender so
+    # they do not clash with the TEACHER's Age/Gender columns.
+    users = pd.read_csv(build_url(FILE_NAMES["users"]), usecols=[
+                        "UserID", "Age", "Gender"])
+    users = users.rename(
+        columns={"Age": "LearnerAge", "Gender": "LearnerGender"})
+
+    # Join the tables: Transactions + Teachers + Courses + Users
     data = transactions.merge(teachers, on="TeacherID")
     data = data.merge(courses, on="CourseID")
+    data = data.merge(users, on="UserID", how="left")
+
+    # ---- Extra columns used by the Revenue & Enrollment charts ----
+    # Dates in the file are day/month/year, e.g. 25/10/2025
+    data["TransactionDate"] = pd.to_datetime(
+        data["TransactionDate"], dayfirst=True, errors="coerce")
+    data["Month"] = data["TransactionDate"].dt.strftime(
+        "%Y-%m")      # e.g. "2025-10" (sorts correctly)
+
+    # Paid enrollment = the learner actually paid something
+    data["IsPaid"] = data["Amount"] > 0
+
+    # Learner age groups
+    data["AgeGroup"] = pd.cut(data["LearnerAge"], bins=[0, 17, 24, 29, 120],
+                              labels=["15-18", "19-24", "25-29", "30+"])
+
+    # Rating bands (for the "enrollments by rating" charts)
+    rating_bins = [0, 2, 3, 4, 5.01]
+    rating_labels = ["Below 2", "2 to 2.9", "3 to 3.9", "4 to 5"]
+    data["TeacherRatingBand"] = pd.cut(data["TeacherRating"], bins=rating_bins,
+                                       labels=rating_labels, right=False)
+    data["CourseRatingBand"] = pd.cut(data["CourseRating"], bins=rating_bins,
+                                      labels=rating_labels, right=False)
     return teachers, courses, data
 
 
@@ -133,23 +164,34 @@ teacher_summary["AvgCourseRating"] = teacher_summary["AvgCourseRating"].round(
 # ---------------------------------------------------------------
 # STEP 3: KPI CARDS
 # ---------------------------------------------------------------
-col1, col2, col3, col4 = st.columns(4)
-col1.metric("Instructors", len(teacher_summary))
-col2.metric("Avg Teacher Rating", round(
+total_revenue = filtered["Amount"].sum()
+# % of enrollments that were paid
+paid_share = filtered["IsPaid"].mean() * 100
+
+row1 = st.columns(3)
+row1[0].metric("Instructors", len(teacher_summary))
+row1[1].metric("Avg Teacher Rating", round(
     teacher_summary["TeacherRating"].mean(), 2))
-col3.metric("Avg Course Rating", round(filtered["CourseRating"].mean(), 2))
-col4.metric("Total Enrollments", len(filtered))
+row1[2].metric("Avg Course Rating", round(filtered["CourseRating"].mean(), 2))
+
+row2 = st.columns(3)
+row2[0].metric("Total Enrollments", f"{len(filtered):,}")
+row2[1].metric("Total Revenue", f"{total_revenue:,.0f}",
+               help="Sum of the Amount paid across the filtered enrollments.")
+row2[2].metric("Paid Share", f"{paid_share:.1f}%",
+               help="Share of enrollments where the learner paid (Amount > 0). The rest are free courses.")
 
 st.divider()
 
 # ---------------------------------------------------------------
 # STEP 4: FOUR TABS (one for each module)
 # ---------------------------------------------------------------
-tab1, tab2, tab3, tab4 = st.tabs([
+tab1, tab2, tab3, tab4, tab5 = st.tabs([
     "🏆 Leaderboard",
     "📈 Experience vs Rating",
     "🔥 Course Quality Heatmap",
     "📊 Expertise Comparison",
+    "💰 Revenue & Enrollment",
 ])
 
 # ----- TAB 1: Instructor leaderboard -----
@@ -253,3 +295,62 @@ with tab4:
                    + ", ".join(weak["Expertise"]))
     else:
         st.success("No expertise area is below average on both ratings.")
+
+# ----- TAB 5: Revenue & enrollment charts -----
+with tab5:
+    st.subheader("Revenue & Enrollment")
+    st.caption(
+        "All charts respond to the sidebar filters. One enrollment = one transaction.")
+
+    # ---- Row 1: by month ----
+    left, right = st.columns(2)
+
+    revenue_month = filtered.groupby("Month")["Amount"].sum().reset_index()
+    fig = px.bar(revenue_month, x="Month", y="Amount", text_auto=".2s",
+                 title="Revenue by Month")
+    fig.update_layout(xaxis_title="Month", yaxis_title="Revenue")
+    left.plotly_chart(fig)
+
+    enroll_month = filtered.groupby(
+        "Month").size().reset_index(name="Enrollments")
+    fig = px.bar(enroll_month, x="Month", y="Enrollments", text_auto=True,
+                 title="Enrollments by Month")
+    fig.update_layout(xaxis_title="Month")
+    right.plotly_chart(fig)
+
+    # ---- Row 2: revenue by category + learner age group ----
+    left, right = st.columns(2)
+
+    revenue_cat = filtered.groupby("CourseCategory")[
+        "Amount"].sum().reset_index()
+    revenue_cat = revenue_cat.sort_values("Amount")
+    fig = px.bar(revenue_cat, x="Amount", y="CourseCategory", orientation="h",
+                 text_auto=".2s", title="Revenue by Course Category")
+    fig.update_layout(xaxis_title="Revenue", yaxis_title="")
+    left.plotly_chart(fig)
+
+    age_order = ["15-18", "19-24", "25-29", "30+"]
+    enroll_age = filtered.groupby("AgeGroup", observed=False).size().reindex(
+        age_order).reset_index(name="Enrollments")
+    fig = px.bar(enroll_age, x="AgeGroup", y="Enrollments", text_auto=True,
+                 title="Student Enrollments by Age Group")
+    fig.update_layout(xaxis_title="Learner age group")
+    right.plotly_chart(fig)
+
+    # ---- Row 3: enrollments by rating bands ----
+    band_order = ["Below 2", "2 to 2.9", "3 to 3.9", "4 to 5"]
+    left, right = st.columns(2)
+
+    enroll_teacher = (filtered.groupby("TeacherRatingBand", observed=False).size()
+                      .reindex(band_order).reset_index(name="Enrollments"))
+    fig = px.bar(enroll_teacher, x="TeacherRatingBand", y="Enrollments", text_auto=True,
+                 title="Enrollments by Teacher Rating")
+    fig.update_layout(xaxis_title="Teacher rating")
+    left.plotly_chart(fig)
+
+    enroll_course = (filtered.groupby("CourseRatingBand", observed=False).size()
+                     .reindex(band_order).reset_index(name="Enrollments"))
+    fig = px.bar(enroll_course, x="CourseRatingBand", y="Enrollments", text_auto=True,
+                 title="Enrollments by Course Rating")
+    fig.update_layout(xaxis_title="Course rating")
+    right.plotly_chart(fig)
