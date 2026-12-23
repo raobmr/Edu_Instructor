@@ -28,8 +28,7 @@ FILE_NAMES = {
     "transactions": "EduPro Online Platform - Transactions.csv",
 }
 
-RAW_URL_TEMPLATE = "https://raw.githubusercontent.com/raobmr/Edu_Instructor/main/app_github.py -OutFile app_github.py"
-
+RAW_URL_TEMPLATE = "https://raw.githubusercontent.com/{user}/{repo}/{branch}/{path}"
 
 # ---------------------------------------------------------------
 # PAGE SETUP
