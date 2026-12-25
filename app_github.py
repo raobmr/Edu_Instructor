@@ -80,7 +80,7 @@ def load_data():
     data["IsPaid"] = data["Amount"] > 0
 
     # Learner age groups
-    data["AgeGroup"] = pd.cut(data["LearnerAge"], bins=[0, 17, 24, 29, 120],
+    data["AgeGroup"] = pd.cut(data["LearnerAge"], bins=[0, 18, 24, 29, 120],
                               labels=["15-18", "19-24", "25-29", "30+"])
 
     # Rating bands (for the "enrollments by rating" charts)
